@@ -1,0 +1,46 @@
+# Build outputs
+*.exe
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.pdb
+*.ilk
+*.exp
+*.map
+*.res
+
+# Build logs
+build_out*.txt
+
+# Visual Studio
+.vs/
+*.vcxproj.user
+*.suo
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+x64/
+Debug/
+Release/
+Win32/
+
+# macOS
+.DS_Store
+
+# Xcode
+*.xcuserstate
+xcuserdata/
+DerivedData/
+
+# Android
+gui-android/.gradle/
+gui-android/local.properties
+gui-android/build/
+gui-android/app/build/
+
+# Python
+__pycache__/
+*.pyc
