@@ -20,6 +20,7 @@
 #include "chromalifealgo.h"
 #include "kromolifealgo.h"
 #include "interlifealgo.h"
+#include "triolifealgo.h"
 
 #include "wxgolly.h"       // for wxGetApp
 #include "wxmain.h"        // for ID_ALGO0
@@ -748,6 +749,7 @@ void InitAlgorithms()
     chromalifealgo::doInitializeAlgoInfo(AlgoData::tick());
     kromolifealgo::doInitializeAlgoInfo(AlgoData::tick());
     interlifealgo::doInitializeAlgoInfo(AlgoData::tick());
+    triolifealgo::doInitializeAlgoInfo(AlgoData::tick());
     
     // RuleLoader must be last so we can display detailed error messages
     // (see LoadRule in wxhelp.cpp)
