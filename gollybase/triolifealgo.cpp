@@ -189,12 +189,17 @@ void triolifealgo::rebuildMirrors()
 
 int triolifealgo::findWinner(const int hist[8])
 {
-    // A single isolated neighbour (count == 1) is not enough to win: require
-    // at least two neighbours sharing the same channel value.  This prevents
-    // explosive birth from any stray neighbour and gives the algorithm a
-    // minimum-support requirement analogous to Conway's neighbourhood count.
+    // Require at least three neighbours sharing the same channel value before
+    // that value can win.  This threshold gives Conway-Life-like critical-mass
+    // dynamics:
+    //   • A 2×2 block is the minimum stable still-life (each cell has exactly
+    //     3 same-value neighbours; edge-adjacent dead cells have only 2 → no birth).
+    //   • Configurations with fewer than 3 shared-value neighbours produce
+    //     winner = 0 (deactivate with the default rule), analogous to the
+    //     under-population death rule in Conway's Life.
+    //   • Larger dense clusters evolve and can birth new cells.
     for (int v = 7; v >= 1; v--) {
-        if (hist[v] < 2) continue;              // need at least 2 neighbours at value v
+        if (hist[v] < 3) continue;              // need at least 3 neighbours at value v
         bool unique = true;
         for (int j = 1; j <= 7; j++) {
             if (j != v && hist[j] == hist[v]) { unique = false; break; }

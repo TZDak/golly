@@ -24,9 +24,12 @@
  *
  *  For each channel (R, G, B) per step:
  *    1. Build histogram of that channel's values (1–7) across the 8 neighbors.
- *    2. Find the "winning" value: the highest v where count[v] ≥ 2 and
- *       count[v] is unique among all values with count ≥ 2.
- *       Winner = 0 if no value has count ≥ 2 (isolated, tied, or all singletons).
+ *    2. Find the "winning" value: the highest v where count[v] ≥ 3 and
+ *       count[v] is unique among all values with count ≥ 3.
+ *       Winner = 0 if no value has count ≥ 3 (too few supporters, or tied).
+ *       This threshold gives a 2×2 same-value block as the minimum stable
+ *       still-life (analogous to Conway's block), with no explosive birth
+ *       from sparse neighbourhoods.
  *    3. Apply rule[channel][winner] → TrioAction to produce the new value.
  *
  *  All three channels are updated simultaneously from the previous state.
@@ -128,7 +131,7 @@ private:
     // Per-tile computation: reads from planes[], writes new data to newMaps[9].
     void processTrioTile(int tx, int ty, TileMap newMaps[9]);
 
-    // Find the winning channel value (highest v with count ≥ 2 and a unique count).
+    // Find the winning channel value (highest v with count ≥ 3 and a unique count).
     static int findWinner(const int hist[8]);
 
     // Apply one action to a single channel.

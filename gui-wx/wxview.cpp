@@ -1890,8 +1890,11 @@ void PatternView::StartDrawingCells(int x, int y)
                             ? 0 : currlayer->drawingstate;
             }
         } else if (dynamic_cast<triolifealgo*>(currlayer->algo) != nullptr) {
-            // TrioLife: simple alive/dead toggle — erase any live cell.
-            drawstate = (currstate != 0) ? 0 : currlayer->drawingstate;
+            // TrioLife: erase if the cell already has the current draw color,
+            // otherwise overwrite it (same semantics as the base ChromaLife case
+            // but using triolifealgo::drawColor instead of chromalifealgo::drawColor).
+            drawstate = (currstate != 0 && currstate == triolifealgo::drawColor)
+                        ? 0 : currlayer->drawingstate;
         } else {
             // ChromaLife: erase if the cell already has the current draw color.
             drawstate = (currstate != 0 && currstate == chromalifealgo::drawColor) ? 0 : currlayer->drawingstate;
