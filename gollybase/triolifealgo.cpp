@@ -189,15 +189,19 @@ void triolifealgo::rebuildMirrors()
 
 int triolifealgo::findWinner(const int hist[8])
 {
+    // A single isolated neighbour (count == 1) is not enough to win: require
+    // at least two neighbours sharing the same channel value.  This prevents
+    // explosive birth from any stray neighbour and gives the algorithm a
+    // minimum-support requirement analogous to Conway's neighbourhood count.
     for (int v = 7; v >= 1; v--) {
-        if (hist[v] == 0) continue;
+        if (hist[v] < 2) continue;              // need at least 2 neighbours at value v
         bool unique = true;
         for (int j = 1; j <= 7; j++) {
             if (j != v && hist[j] == hist[v]) { unique = false; break; }
         }
         if (unique) return v;
     }
-    return 0;  // no unique winner
+    return 0;  // no winner (isolated, tied, or all singletons)
 }
 
 // ---------------------------------------------------------------------------

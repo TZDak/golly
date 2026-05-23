@@ -37,6 +37,7 @@
 #include "chromalifealgo.h"  // for chromalifealgo, drawColor
 #include "kromolifealgo.h"   // for kromolifealgo, KROMO_SKIP_MASK
 #include "interlifealgo.h"   // for interlifealgo, drawColor
+#include "triolifealgo.h"    // for triolifealgo, drawColor
 #include "wx/colordlg.h"   // for wxColourDialog
 
 // -----------------------------------------------------------------------------
@@ -1888,6 +1889,9 @@ void PatternView::StartDrawingCells(int x, int y)
                 drawstate = (currstate != 0 && currstate == interlifealgo::drawColor)
                             ? 0 : currlayer->drawingstate;
             }
+        } else if (dynamic_cast<triolifealgo*>(currlayer->algo) != nullptr) {
+            // TrioLife: simple alive/dead toggle — erase any live cell.
+            drawstate = (currstate != 0) ? 0 : currlayer->drawingstate;
         } else {
             // ChromaLife: erase if the cell already has the current draw color.
             drawstate = (currstate != 0 && currstate == chromalifealgo::drawColor) ? 0 : currlayer->drawingstate;
