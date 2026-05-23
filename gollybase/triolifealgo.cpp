@@ -13,7 +13,8 @@
 // Static data / creator
 // ---------------------------------------------------------------------------
 
-int triolifealgo::drawColor = 511;   // 0x1FF — all channels max (white)
+// Default: all 9 TrioLife primaries + their 15 mirrors = 0xFFFFFF (all channels=7 = white).
+int triolifealgo::drawColor = 0xFFFFFF;
 
 static lifealgo *trioCreator() { return new triolifealgo(); }
 
@@ -149,25 +150,11 @@ int triolifealgo::setcell(int x, int y, int newstate)
         return chromalifealgo::setcell(x, y, newstate);
     }
 
-    // newstate == 1: expand drawColor (9-bit) to 24-bit primary+mirror layout.
-    int state9 = drawColor & 0x1FF;
-    if (state9 == 0) return chromalifealgo::setcell(x, y, 0);
-
-    int color24 = 0;
-    for (int bi = 0; bi < 9; bi++) {
-        if (!((state9 >> bi) & 1)) continue;
-        color24 |= (1 << kTrioPrimary[bi]);
-        for (int m = 0; m < kTrioMirrorCount[bi]; m++)
-            color24 |= (1 << kTrioMirrors[bi][m]);
-    }
-
-    // Temporarily override the parent's drawColor so the base setcell(x,y,1)
-    // uses our expanded 24-bit value.
-    int saved = chromalifealgo::drawColor;
-    chromalifealgo::drawColor = color24;
-    int r = chromalifealgo::setcell(x, y, 1);
-    chromalifealgo::drawColor = saved;
-    return r;
+    // newstate == 1: use our fully-expanded 24-bit drawColor (primary + mirror planes).
+    // drawColor is kept as a 24-bit value so the GUI infrastructure (swatch, bit
+    // palette) can display it directly without any conversion.
+    int dc = drawColor ? drawColor : 0xFFFFFF;
+    return chromalifealgo::setcell(x, y, dc);
 }
 
 // ---------------------------------------------------------------------------

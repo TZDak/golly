@@ -15,6 +15,7 @@
 #include "chromalifealgo.h"
 #include "kromolifealgo.h"
 #include "interlifealgo.h"
+#include "triolifealgo.h"
 #include "wxgolly.h"       // for wxGetApp
 #include "wxalgos.h"       // for GetAlgoName
 #include "wxlayer.h"       // for currlayer
@@ -35,11 +36,89 @@ static bool IsInterActive() {
     return dynamic_cast<interlifealgo*>(currlayer->algo) != nullptr;
 }
 
+// Returns true if the current layer runs TrioLife.
+static bool IsTrioActive() {
+    return dynamic_cast<triolifealgo*>(currlayer->algo) != nullptr;
+}
+
 // Reference to the draw-color of whichever algorithm is currently active.
+// For TrioLife the value is stored as the fully-expanded 24-bit primary+mirror color,
+// so it is display-compatible with the standard swatch/color-picker infrastructure.
 static int& ActiveDrawColor() {
     if (IsKromoActive()) return kromolifealgo::drawColor;
     if (IsInterActive()) return interlifealgo::drawColor;
+    if (IsTrioActive())  return triolifealgo::drawColor;
     return chromalifealgo::drawColor;
+}
+
+// ---------------------------------------------------------------------------
+// TrioLife bit-palette helpers
+// ---------------------------------------------------------------------------
+
+// Which of the 9 TrioLife groups (0-8) does display position p (0-23) belong to?
+//   Positions 0-7  = R channel: group 0 (pos 0), group 1 (pos 1-2), group 2 (pos 3-7)
+//   Positions 8-15 = G channel: groups 3-5 (same pattern)
+//   Positions 16-23= B channel: groups 6-8 (same pattern)
+static int TrioGroupForPos(int p)
+{
+    int channel  = p / 8;        // 0=R, 1=G, 2=B
+    int inCh     = p % 8;        // 0-7 within channel
+    int subGroup = (inCh == 0) ? 0 : (inCh <= 2) ? 1 : 2;
+    return channel * 3 + subGroup;
+}
+
+// The kTrioPrimary[] index (bi, 0-8) for a given group (0-8).
+static int TrioBiForGroup(int group)
+{
+    return 8 - group;
+}
+
+// Is the TrioLife group at position p currently "on" (primary plane bit set)?
+static bool TrioGroupIsOn(int p)
+{
+    int group = TrioGroupForPos(p);
+    int bi    = TrioBiForGroup(group);
+    return (ActiveDrawColor() >> kTrioPrimary[bi]) & 1;
+}
+
+// Toggle the TrioLife group that contains display position p
+// (flips the primary plane bit and all mirror bits in ActiveDrawColor()).
+static void TrioToggleGroup(int p)
+{
+    int group = TrioGroupForPos(p);
+    int bi    = TrioBiForGroup(group);
+    int flip  = (1 << kTrioPrimary[bi]);
+    for (int m = 0; m < kTrioMirrorCount[bi]; m++)
+        flip |= (1 << kTrioMirrors[bi][m]);
+    ActiveDrawColor() ^= flip;
+}
+
+// Convert a standard 24-bit OS color (R,G,B each 0-255) picked by the user
+// into a fully-expanded TrioLife drawColor (primary + mirror planes).
+static int TrioConvertColor(int R, int G, int B)
+{
+    // Quantise each channel to the nearest 3-bit value (0-7).
+    int qR = (R * 7 + 127) / 255;
+    int qG = (G * 7 + 127) / 255;
+    int qB = (B * 7 + 127) / 255;
+    int state9 = (qR << 6) | (qG << 3) | qB;
+    int color24 = 0;
+    for (int bi = 0; bi < 9; bi++) {
+        if (!((state9 >> bi) & 1)) continue;
+        color24 |= (1 << kTrioPrimary[bi]);
+        for (int m = 0; m < kTrioMirrorCount[bi]; m++)
+            color24 |= (1 << kTrioMirrors[bi][m]);
+    }
+    return color24;
+}
+
+// The combined 24-bit display color produced when TrioLife group bi is fully on.
+static int TrioGroupCombinedColor(int bi)
+{
+    int c = (1 << kTrioPrimary[bi]);
+    for (int m = 0; m < kTrioMirrorCount[bi]; m++)
+        c |= (1 << kTrioMirrors[bi][m]);
+    return c;
 }
 
 // Returns true for the 12 skip-plane palette positions in KromoLife:
@@ -255,18 +334,24 @@ void BitPalettePanel::OnPaint(wxPaintEvent& WXUNUSED(event))
 
     int  color   = ActiveDrawColor();
     bool isKromo = IsKromoActive();
+    bool isTrio  = IsTrioActive();
     int  sy      = (CHROMABAR_HT - BITPALETTE_SQ) / 2;
 
     static const int CB_SZ = 10;
 
     for (int p = 0; p < 24; p++) {
         int  bit    = 23 - p;
-        bool isOn   = ((color >> bit) & 1) != 0;
-        bool locked = isKromo && IsKromoSkipBit(p);  // skip bits always forced on
+        bool locked = isKromo && IsKromoSkipBit(p);
         int  sx     = BitPosX(p);
 
+        // Determine the "on" state for this position.
+        bool isOn;
+        if (isTrio)
+            isOn = TrioGroupIsOn(p);   // whole group is on/off together
+        else
+            isOn = ((color >> bit) & 1) != 0;
+
         // Square: bit color fill + channel border.
-        // Locked (auto) skip bits get a slightly dimmed border to signal they're automatic.
         wxColour border = BitBorderColor(p);
         if (locked) border = wxColour(border.Red()/2, border.Green()/2, border.Blue()/2);
         dc.SetPen  (wxPen(border, 1));
@@ -283,7 +368,6 @@ void BitPalettePanel::OnPaint(wxPaintEvent& WXUNUSED(event))
 
         if (isOn) {
             if (locked) {
-                // Auto/locked: draw a small "A" hint — just a horizontal line across middle
                 dc.SetPen(wxPen(wxColour(80, 80, 80), 1));
                 dc.DrawLine(cbx + 2, cby + 5, cbx + 7, cby + 5);
             } else {
@@ -291,6 +375,34 @@ void BitPalettePanel::OnPaint(wxPaintEvent& WXUNUSED(event))
                 dc.DrawLine(cbx + 2, cby + 5, cbx + 4, cby + 7);
                 dc.DrawLine(cbx + 4, cby + 7, cbx + 8, cby + 3);
             }
+        }
+    }
+
+    // For TrioLife: draw group outlines over the boxes.
+    // Groups: 0=R-MSB(1box), 1=R-mid(2boxes), 2=R-LSB(5boxes), then G, then B.
+    if (isTrio) {
+        // First position and box count for each of the 9 groups.
+        static const int kTrioGroupStart[9] = { 0, 1, 3,  8,  9, 11, 16, 17, 19 };
+        static const int kTrioGroupCount[9] = { 1, 2, 5,  1,  2,  5,  1,  2,  5 };
+
+        for (int grp = 0; grp < 9; grp++) {
+            int bi  = TrioBiForGroup(grp);
+            int c24 = TrioGroupCombinedColor(bi);
+            wxColour outlineColor((c24 >> 16) & 0xFF,
+                                  (c24 >>  8) & 0xFF,
+                                   c24        & 0xFF);
+
+            int first = kTrioGroupStart[grp];
+            int last  = first + kTrioGroupCount[grp] - 1;
+            int x1    = BitPosX(first) - 1;
+            int x2    = BitPosX(last)  + BITPALETTE_SQ + 1;
+            int oy    = sy - 1;
+            int ow    = x2 - x1;
+            int oh    = BITPALETTE_SQ + 2;
+
+            dc.SetPen(wxPen(outlineColor, 2));
+            dc.SetBrush(*wxTRANSPARENT_BRUSH);
+            dc.DrawRectangle(x1, oy, ow, oh);
         }
     }
 }
@@ -311,11 +423,15 @@ void BitPalettePanel::OnLeftDown(wxMouseEvent& event)
     int p = HitTest(event.GetX(), event.GetY());
     if (p < 0) { event.Skip(); return; }
 
-    bool isKromo = IsKromoActive();
-    if (isKromo && IsKromoSkipBit(p)) return;  // skip bits are auto-derived; ignore click
-
-    ActiveDrawColor() ^= (1 << (23 - p));
-    if (isKromo) ActiveDrawColor() = (ActiveDrawColor() | KROMO_BOOST_MASK) & 0xFEFEFE;
+    if (IsTrioActive()) {
+        // Toggle the entire group (primary + all mirrors) as one unit.
+        TrioToggleGroup(p);
+    } else {
+        bool isKromo = IsKromoActive();
+        if (isKromo && IsKromoSkipBit(p)) return;
+        ActiveDrawColor() ^= (1 << (23 - p));
+        if (isKromo) ActiveDrawColor() = (ActiveDrawColor() | KROMO_BOOST_MASK) & 0xFEFEFE;
+    }
     Refresh();
     if (m_onChange) m_onChange();
 }
@@ -485,6 +601,7 @@ void ChromaRuleDialog::OnDrawColorBtn(wxCommandEvent& WXUNUSED(event))
         wxColour c = dlg.GetColourData().GetColour();
         int picked = ((int)c.Red() << 16) | ((int)c.Green() << 8) | (int)c.Blue();
         if (IsKromoActive()) picked = (picked | KROMO_BOOST_MASK) & 0xFEFEFE;
+        if (IsTrioActive())  picked = TrioConvertColor(c.Red(), c.Green(), c.Blue());
         PushChromaColorHistory();
         ActiveDrawColor() = picked;
         m_drawColorBtn->SetBitmapLabel(MakeColorBitmap(ActiveDrawColor()));
@@ -1308,6 +1425,7 @@ void ChromaBar::OnSwatchClick(wxCommandEvent& WXUNUSED(event))
         wxColour c = dlg.GetColourData().GetColour();
         int picked = ((int)c.Red() << 16) | ((int)c.Green() << 8) | (int)c.Blue();
         if (IsKromoActive()) picked = (picked | KROMO_BOOST_MASK) & 0xFEFEFE;
+        if (IsTrioActive())  picked = TrioConvertColor(c.Red(), c.Green(), c.Blue());
         PushChromaColorHistory();
         ActiveDrawColor() = picked;
         UpdateSwatch();
